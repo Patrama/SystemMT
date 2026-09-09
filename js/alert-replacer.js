@@ -3,8 +3,10 @@
 // 1. HIJACK ALERT
 window.alert = function (message) {
   Swal.fire({
-    title: window.location.hostname + " says",
-    text: message,
+    title: message,
+
+    // title: window.location.hostname + " says",
+    // html: message,
     icon: "info",
     confirmButtonText: "OK",
     confirmButtonColor: "#3085d6",
@@ -17,7 +19,7 @@ window.alert = function (message) {
 window.confirm = function (message, callback) {
   Swal.fire({
     title: "Are you sure?",
-    text: message,
+    html: message,
     icon: "warning",
     showCancelButton: true,
     confirmButtonColor: "#3085d6",

@@ -15,7 +15,7 @@ function createAbsenceComponent() {
       <h2 class="page-title">Online Check-In System</h2>
     </div>
     <p id="geo-status" class="status-text" role="status" aria-live="polite">Verifying location...</p>
-    ${isBypassed ? '<span class="badge badge--success" style="display: block; text-align: center; margin-bottom: 10px;">⚡ Bypass Mode Active</span>' : ""}
+    ${isBypassed ? '<span class="badge badge--success" style="display: block; text-align: center; margin-bottom: 10px;">⚡ Bypass Active</span>' : ""}
     <div class="form-stack" style="margin-top: 20px;">
       <button id="btn-checkin" class="action-btn" type="button" style="background: linear-gradient(135deg, var(--success), var(--accent-secondary));" disabled>Check In</button>
       <button id="btn-checkout" class="action-btn secondary" type="button" disabled>Check Out</button>
@@ -172,14 +172,14 @@ async function submitAttendance(type, coords = null) {
 
     if (response.ok && result.success) {
       alert(
-        `Attendance [Check-${type.toUpperCase()}] for ${state.user.name} recorded at ${formattedTime} on ${formattedDate}.`,
+        `[Check-${type.toUpperCase()}] ✅ ${state.user.name.toUpperCase()}\n${formattedTime}\n${formattedDate}.`,
       );
       if (statusText) {
         statusText.innerText = "✅ Attendance recorded.";
         statusText.style.color = "var(--success)";
       }
     } else {
-      alert(`⚠️ Request rejected: ${result.message || "Please try again."}`);
+      alert(`⚠️ Request rejected\n${result.message || "Please try again."}`);
       if (statusText) {
         statusText.innerText = `❌ ${result.message || "Attendance could not be recorded."}`;
         statusText.style.color = "var(--warning)";
