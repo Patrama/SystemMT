@@ -36,7 +36,7 @@ function saveCachedTasks(tasks) {
 async function refreshTasks() {
   try {
     const storedSession = localStorage.getItem("enterprise_session");
-    if (!storedSession) return;
+    if (!storedSession || !state.user) return;
 
     // Securely pull tasks using an identity-bound POST payload
     const response = await fetch(
@@ -44,7 +44,10 @@ async function refreshTasks() {
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userName: state.user.name }),
+        body: JSON.stringify({
+          userName: state.user.name,
+          userTeam: state.user.team || state.user.Team || "",
+        }),
       },
     );
 
@@ -62,25 +65,15 @@ function createTasksComponent() {
   const container = document.createElement("div");
   container.className = "content-stack";
 
-  const header = document.createElement("div");
-  header.className = "section-header";
-  const headerCopy = document.createElement("div");
-
-  // 🟢 Uncomment or instantiate the header elements properly
-  // const headerTitle = document.createElement("h2");
-  // headerTitle.className = "page-title";
-  // headerTitle.textContent = `👤 ${state.user ? state.user.name : "User"}`;
-
-  // const headerDescription = document.createElement("p");
-  // headerDescription.className = "page-copy";
-  // headerDescription.textContent = "Active task queue assigned to your scope.";
-
-  // headerCopy.appendChild(headerTitle);
-  // headerCopy.appendChild(headerDescription);
-  // header.appendChild(headerCopy);
-  // container.appendChild(header);
-
-  // ... rest of the code stays the same
+  // Guard: render an empty state instead of throwing if this is ever
+  // called before state.user is populated (e.g. race during session restore).
+  if (!state.user) {
+    const noUserMsg = document.createElement("div");
+    noUserMsg.className = "empty-state";
+    noUserMsg.textContent = "Session not ready yet — please wait...";
+    container.appendChild(noUserMsg);
+    return container;
+  }
 
   const activeTasks = state.tasks.filter((task) => {
     const doneVal = (task["Done"] || task["done"] || "").trim().toLowerCase();
@@ -140,12 +133,12 @@ function createTasksComponent() {
 
     const clientName = document.createElement("span");
     clientName.className = "task-client";
-    clientName.textContent = `🏠 ${task["Client Name"] || "N/A"}`;
+    clientName.innerHTML = `<span aria-hidden="true">🏠</span> ${task["Client Name"] || "N/A"}`;
     leftColumn.appendChild(clientName);
 
     const taskName = document.createElement("span");
     taskName.className = "task-subtitle";
-    taskName.textContent = `🎯 ${task["Task"] || "N/A"}`;
+    taskName.innerHTML = `<span aria-hidden="true">🎯</span> ${task["Task"] || "N/A"}`;
     leftColumn.appendChild(taskName);
 
     const rightColumn = document.createElement("div");
@@ -161,7 +154,7 @@ function createTasksComponent() {
     if (dateValue) {
       const dateLine = document.createElement("span");
       dateLine.className = "task-meta";
-      dateLine.textContent = `📅 ${dateValue}`;
+      dateLine.innerHTML = `<span aria-hidden="true">📅</span> ${dateValue}`;
       rightColumn.appendChild(dateLine);
     }
 
@@ -176,11 +169,16 @@ function createTasksComponent() {
     cardHeader.appendChild(titleArea);
     cardHeader.appendChild(collapseIndicator);
 
+    // Accessibility: make the collapsible header behave like a real control
+    cardHeader.setAttribute("role", "button");
+    cardHeader.setAttribute("tabindex", "0");
+    cardHeader.setAttribute("aria-expanded", String(!isCollapsed));
+
     if (isCollapsed) {
       card.classList.add("is-collapsed");
     }
 
-    cardHeader.onclick = () => {
+    const toggleCollapse = () => {
       state.collapsedTasks[taskKey] = !state.collapsedTasks[taskKey];
       localStorage.setItem(
         `collapsed_tasks_${state.user.name}`,
@@ -191,6 +189,15 @@ function createTasksComponent() {
       card.classList.toggle("is-collapsed", nextCollapsed);
       if (cardBody) cardBody.style.display = nextCollapsed ? "none" : "block";
       collapseIndicator.textContent = nextCollapsed ? "▸" : "▾";
+      cardHeader.setAttribute("aria-expanded", String(!nextCollapsed));
+    };
+
+    cardHeader.onclick = toggleCollapse;
+    cardHeader.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        toggleCollapse();
+      }
     };
 
     card.appendChild(cardHeader);
@@ -224,14 +231,14 @@ function createTasksComponent() {
     contactLink.target = "_blank";
     contactLink.rel = "noreferrer";
     contactLink.className = "action-btn";
-    contactLink.textContent = "📞 Contact";
+    contactLink.innerHTML = `<span aria-hidden="true">📞</span> Contact`;
 
     const locationLink = document.createElement("a");
     locationLink.href = locationUrl;
     locationLink.target = "_blank";
     locationLink.rel = "noreferrer";
     locationLink.className = "action-btn secondary";
-    locationLink.textContent = "📍 Location";
+    locationLink.innerHTML = `<span aria-hidden="true">📍</span> Location`;
 
     linkRow.appendChild(contactLink);
     linkRow.appendChild(locationLink);
@@ -285,13 +292,6 @@ function createTasksComponent() {
   return container;
 }
 
-function normalizeUrl(value) {
-  const urlValue = (value || "").trim();
-  if (!urlValue || urlValue === "#") return "#";
-  if (/^https?:\/\//i.test(urlValue)) return urlValue;
-  return `https://${urlValue}`;
-}
-
 async function uploadWorkProof({
   clientName,
   fileInput,
@@ -301,13 +301,15 @@ async function uploadWorkProof({
   const notes = noteInput.value.trim();
 
   if (!fileInput || !fileInput.files[0]) {
-    alert("Please load an element signature prior to transmission submission.");
+    alert("Please attach a file before submitting.");
     return;
   }
 
   const file = fileInput.files[0];
   const reader = new FileReader();
   uploadButton.disabled = true;
+  const originalLabel = uploadButton.textContent;
+  uploadButton.textContent = "Uploading...";
 
   reader.onloadend = async () => {
     try {
@@ -328,19 +330,31 @@ async function uploadWorkProof({
         },
       );
 
-      if (response.ok) {
+      const result = await response.json().catch(() => null);
+
+      if (response.ok && result && result.success !== false) {
         alert(
           "Upload Successful ✅\n\nYour proof of work has been securely transmitted to the server.",
         );
+        noteInput.value = "";
+        fileInput.value = "";
       } else {
-        alert("Gateway validation reject pipeline executed.");
+        alert(
+          `⚠️ Upload rejected: ${result?.message || "Please try again."}`,
+        );
       }
     } catch (err) {
       console.error(err);
-      alert("Network routing sync fault.");
+      alert("Network routing sync fault. Please check your connection and try again.");
     } finally {
       uploadButton.disabled = false;
+      uploadButton.textContent = originalLabel;
     }
+  };
+  reader.onerror = () => {
+    alert("Could not read the selected file. Please try a different file.");
+    uploadButton.disabled = false;
+    uploadButton.textContent = originalLabel;
   };
   reader.readAsDataURL(file);
 }

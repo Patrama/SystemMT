@@ -109,7 +109,8 @@ function createNavButton(label, viewName, icon) {
   button.type = "button";
   button.className =
     state.currentView === viewName ? "nav-btn active" : "nav-btn";
-  button.textContent = `${icon} ${label}`;
+  button.innerHTML = `<span aria-hidden="true">${icon}</span> ${label}`;
+  button.setAttribute("aria-pressed", String(state.currentView === viewName));
   button.onclick = () => setCurrentView(viewName);
   return button;
 }
@@ -128,7 +129,7 @@ function setTheme(theme) {
 }
 
 function refreshThemeToggleLabel(button) {
-  if (!button) return;
+  if (!button || !state.user) return;
   const storedTheme =
     localStorage.getItem("app_theme") || window.APP_CONFIG.defaultTheme;
   const resolvedTheme =
@@ -174,7 +175,7 @@ function createNavbarComponent() {
     const logoutBtn = document.createElement("button");
     logoutBtn.className = "nav-btn";
     logoutBtn.type = "button";
-    logoutBtn.textContent = "🚪 Logout";
+    logoutBtn.innerHTML = `<span aria-hidden="true">🚪</span> Logout`;
     logoutBtn.onclick = () => logout();
     navRight.appendChild(logoutBtn);
   }

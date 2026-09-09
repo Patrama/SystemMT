@@ -8,19 +8,13 @@ function createAbsenceComponent() {
   const card = document.createElement("div");
   card.className = "task-card page-card attendance-card";
 
-  // Check if Bypass mode is active for this user
-  const isBypassed = Boolean(
-    state.user?.bypass ||
-    state.user?.Bypass ||
-    String(state.user?.bypass).toUpperCase() === "TRUE",
-  );
+  const isBypassed = isBypassActive();
 
   card.innerHTML = `
     <div class="section-header section-header--center">
       <h2 class="page-title">Online Check-In System</h2>
-      <p class="page-copy">\n</p>
     </div>
-    <p id="geo-status" class="status-text" role="status" aria-live="polite">Verifying structural presence signatures...</p>
+    <p id="geo-status" class="status-text" role="status" aria-live="polite">Verifying location...</p>
     ${isBypassed ? '<span class="badge badge--success" style="display: block; text-align: center; margin-bottom: 10px;">⚡ Bypass Mode Active</span>' : ""}
     <div class="form-stack" style="margin-top: 20px;">
       <button id="btn-checkin" class="action-btn" type="button" style="background: linear-gradient(135deg, var(--success), var(--accent-secondary));" disabled>Check In</button>
@@ -62,7 +56,7 @@ function createAbsenceComponent() {
       },
       (err) => {
         statusText.innerText =
-          "Hardware GPS Query Error. Lock execution barred.";
+          "Could not verify location. Please enable location services and reload.";
         statusText.style.color = "var(--warning)";
         btnIn.disabled = true;
         btnOut.disabled = true;
@@ -75,10 +69,10 @@ function createAbsenceComponent() {
     );
   } else {
     statusText.innerText =
-      "Geofencing Core modules unavailable on this architecture.";
+      "Geolocation is not supported on this device/browser.";
   }
 
-  // 🔐 ATTACH GUARDED CLICK HANDLERS (Sub-Phase 2.1 Integration)
+  // 🔐 ATTACH GUARDED CLICK HANDLERS
   btnIn.onclick = () => {
     validateLocationAndProceed((coords) => {
       submitAttendance("in", coords);
@@ -94,29 +88,12 @@ function createAbsenceComponent() {
   return card;
 }
 
-function calculateHaversineDistance(lat1, lon1, lat2, lon2) {
-  const R = 6371000;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
-}
-
 /**
  * 📍 Geolocation Guard
  * Validates location permissions against user bypass state before executing attendance actions.
  */
 function validateLocationAndProceed(onSuccess, onError) {
-  const userHasBypass = Boolean(
-    state.user?.bypass ||
-    state.user?.Bypass ||
-    String(state.user?.bypass).toUpperCase() === "TRUE",
-  );
+  const userHasBypass = isBypassActive();
 
   // 1. Browser doesn't support Geolocation
   if (!navigator.geolocation) {
@@ -144,7 +121,7 @@ function validateLocationAndProceed(onSuccess, onError) {
         );
         onSuccess(null);
       } else {
-        alert("🔒 Location access denied. Please ENABLE location services");
+        alert("🔒 Location access denied. Please enable location services.");
         if (onError) onError("denied");
       }
     },
@@ -161,7 +138,6 @@ async function submitAttendance(type, coords = null) {
   if (btnIn) btnIn.disabled = true;
   if (btnOut) btnOut.disabled = true;
 
-  const originalStatus = statusText ? statusText.innerText : "";
   if (statusText) {
     statusText.innerText = "⏳ Processing...";
     statusText.style.color = "var(--accent-secondary)";
@@ -170,8 +146,7 @@ async function submitAttendance(type, coords = null) {
   const now = new Date();
   const day = String(now.getDate()).padStart(2, "0");
   const month = String(now.getMonth() + 1).padStart(2, "0");
-  const year = now.getFullYear();
-  const formattedDate = `${day} / ${month}`; // /${year}
+  const formattedDate = `${day} / ${month}`;
   const formattedTime = now.toLocaleTimeString("en-GB");
 
   try {
@@ -197,22 +172,22 @@ async function submitAttendance(type, coords = null) {
 
     if (response.ok && result.success) {
       alert(
-        `Absence [Check-${type.toUpperCase()}] ${state.user.name} successfully recorded at ${formattedTime} on ${formattedDate}.`,
+        `Attendance [Check-${type.toUpperCase()}] for ${state.user.name} recorded at ${formattedTime} on ${formattedDate}.`,
       );
       if (statusText) {
-        statusText.innerText = "✅ Absence success.";
+        statusText.innerText = "✅ Attendance recorded.";
         statusText.style.color = "var(--success)";
       }
     } else {
-      alert(`⚠️ Request rejected: ${result.message || "Parsing fault."}`);
+      alert(`⚠️ Request rejected: ${result.message || "Please try again."}`);
       if (statusText) {
-        statusText.innerText = `❌ ${result.message || "Attendance state parsing rejection fault."}`;
+        statusText.innerText = `❌ ${result.message || "Attendance could not be recorded."}`;
         statusText.style.color = "var(--warning)";
       }
     }
   } catch (err) {
     console.error(err);
-    alert("Gateway processing transmission break.");
+    alert("Connection failed. Please try again.");
     if (statusText) {
       statusText.innerText = "❌ Connection failed. Try again.";
       statusText.style.color = "var(--warning)";
@@ -220,11 +195,6 @@ async function submitAttendance(type, coords = null) {
   } finally {
     // 2. Cooldown timer: re-enable buttons after 5 seconds
     setTimeout(() => {
-      const isBypassed = Boolean(
-        state.user?.bypass ||
-        state.user?.Bypass ||
-        String(state.user?.bypass).toUpperCase() === "TRUE",
-      );
       if (btnIn) btnIn.disabled = false;
       if (btnOut) btnOut.disabled = false;
     }, 5000);

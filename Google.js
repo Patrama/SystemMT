@@ -2,11 +2,25 @@
  * 🛰️ ENTERPRISE GATEWAY SYSTEM (Google Apps Script: Web App API)
  * Handles secure authentication, task filtering, verification uploading, and check-ins.
  *
+ * NOTE: This is a Google Apps Script project, deployed separately from the
+ * web app (not part of the static bundle in page/, css/, js/). It lives here
+ * for version control / reference only — deploy via the Apps Script editor
+ * or clasp, not via the Vercel/GitHub Pages pipeline.
+ *
+ * MIGRATION NOTE: This file is slated to be replaced by Supabase. Keep the
+ * response shapes ({success, message, user, tasks, ...}) stable so the
+ * Vercel API layer (api/*.js) and frontend don't need changes when that
+ * swap happens.
+ *
  * @format
  */
 
 // Target folder ID in Google Drive where work proof uploads will be organized
 const DRIVE_FOLDER_ID = "1bIXyQq2moZPW09BU57uhdi9hGK9Mj9bq";
+
+// Sheet is looked up case-insensitively via getUsersSheet() below, so this
+// name only needs to match one of the tab-name variants tried there.
+const USERS_SHEET_NAMES = ["Users", "users", "USERS"];
 
 function doPost(e) {
   let requestData;
@@ -26,13 +40,18 @@ function doPost(e) {
     return handleCheckSession(requestData.userId);
   } else if (action === "login") {
     return handleLogin(requestData.userId, requestData.pin);
-  } else if (action === "fetchTasks") {
-    return handleFetchTasks(requestData.username, requestData.userTeam);
+  } else if (action === "logout") {
+    return handleLogout(requestData.userId);
   } else if (action === "uploadProof") {
     return handleUploadProof(requestData);
   } else if (action === "checkInOrOut") {
     return handleAttendance(requestData);
   }
+
+  // NOTE: "fetchTasks" intentionally has no handler here. Task fetching is
+  // handled entirely by api/tasks.js on the Vercel side (reads the Tasks
+  // sheet's published CSV). Keeping only one implementation avoids the two
+  // task-matching logics drifting apart, as they had before this cleanup.
 
   return convertToOutput({
     success: false,
@@ -41,12 +60,22 @@ function doPost(e) {
 }
 
 /**
+ * Finds the Users sheet regardless of tab-name casing.
+ */
+function getUsersSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  for (let i = 0; i < USERS_SHEET_NAMES.length; i++) {
+    const sheet = ss.getSheetByName(USERS_SHEET_NAMES[i]);
+    if (sheet) return sheet;
+  }
+  return null;
+}
+
+/**
  * 🔑 Authenticate users and set the Login checkbox (Column E / 5th Column) to TRUE
  */
 function handleLogin(userId, pin) {
-  const sheet =
-    SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Users") ||
-    SpreadsheetApp.getActiveSpreadsheet().getSheetByName("users");
+  const sheet = getUsersSheet();
 
   if (!sheet)
     return convertToOutput({ success: false, message: "Users sheet missing." });
@@ -96,12 +125,47 @@ function handleLogin(userId, pin) {
 }
 
 /**
+ * 🚪 Clears the Login checkbox (Column E) so server-side session state
+ * actually reflects logout. Previously there was no handler for this action
+ * at all, so the checkbox stayed TRUE forever after a client-side logout.
+ */
+function handleLogout(userId) {
+  const sheet = getUsersSheet();
+
+  if (!sheet)
+    return convertToOutput({ success: false, message: "Users sheet missing." });
+
+  const data = sheet.getDataRange().getValues();
+  const targetUserId = String(userId || "")
+    .trim()
+    .toLowerCase();
+
+  if (!targetUserId) {
+    return convertToOutput({ success: false, message: "User ID missing." });
+  }
+
+  for (let i = 1; i < data.length; i++) {
+    const rowUserId = String(data[i][0] || "")
+      .trim()
+      .toLowerCase();
+
+    if (rowUserId === targetUserId) {
+      const rowIndex = i + 1;
+      sheet.getRange(rowIndex, 5).setValue(false);
+      SpreadsheetApp.flush();
+      return convertToOutput({ success: true, message: "Logged out." });
+    }
+  }
+
+  return convertToOutput({ success: false, message: "User not found." });
+}
+
+/**
  * 🔍 Validates if the user's Login checkbox (Column E) is still checked
+ * and returns user details so the app can restore state on page reload.
  */
 function handleCheckSession(userId) {
-  const sheet =
-    SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Users") ||
-    SpreadsheetApp.getActiveSpreadsheet().getSheetByName("users");
+  const sheet = getUsersSheet();
 
   if (!sheet) return convertToOutput({ isLoggedIn: false });
 
@@ -110,50 +174,29 @@ function handleCheckSession(userId) {
     .trim()
     .toLowerCase();
 
-  for (let i = 1; i < data.length; i++) {
+  for (let i = 0; i < data.length; i++) {
+    if (i === 0) continue; // skip header
     const rowUserId = String(data[i][0] || "")
       .trim()
       .toLowerCase();
+
     if (rowUserId === targetUserId) {
       // Column E (Index 4) contains the Login status boolean
       const isLoginChecked = Boolean(data[i][4]);
-      return convertToOutput({ isLoggedIn: isLoginChecked });
+
+      return convertToOutput({
+        isLoggedIn: isLoginChecked,
+        user: {
+          id: data[i][0], // Column A (User ID)
+          name: data[i][2], // Column C (Name)
+          bypass: Boolean(data[i][3]), // Column D (Bypass)
+          loginStatus: isLoginChecked,
+        },
+      });
     }
   }
 
   return convertToOutput({ isLoggedIn: false });
-}
-
-/**
- * 📋 Fetches and filters Tasks based on explicit user mentions and team hierarchies
- */
-function handleFetchTasks(userName, userTeam) {
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Tasks");
-  if (!sheet) return convertToOutput({ success: true, tasks: [] });
-
-  const data = sheet.getDataRange().getValues();
-  const headers = data[0];
-  const filteredTasks = [];
-
-  for (let i = 1; i < data.length; i++) {
-    const taskRow = data[i];
-    const assignedTarget = String(taskRow[0]).trim(); // Assumes first column dictates assignments
-
-    // Check-in filter validation rules
-    if (
-      assignedTarget === userName ||
-      assignedTarget === userTeam ||
-      assignedTarget === "All"
-    ) {
-      let taskObj = {};
-      headers.forEach((header, index) => {
-        taskObj[header] = taskRow[index];
-      });
-      filteredTasks.push(taskObj);
-    }
-  }
-
-  return convertToOutput({ success: true, tasks: filteredTasks });
 }
 
 /**
@@ -279,7 +322,7 @@ function handleAttendance(data) {
 
     // Initialize headers if empty (Column A: Name, B: Date, C: In Time, D: Out Time)
     if (sheet.getLastRow() === 0) {
-      sheet.appendRow(["Name", "Date", "In Time", "Out Time"]);
+      sheet.appendRow(["Name", "Date", "IN-time", "OUT-time"]);
     }
 
     // 🔑 FIX: Use getDisplayValues() so dates are returned as visible strings ("04/08/2026")
@@ -322,7 +365,7 @@ function handleAttendance(data) {
 
       return convertToOutput({
         success: true,
-        message: `Check-in recorded cleanly at ${timeGMT7Str} ✅`,
+        message: `Check-in recorded at ${timeGMT7Str} ✅`,
       });
     } else if (data.type === "out") {
       // Rule: Trying to check out without checking in first
@@ -346,7 +389,7 @@ function handleAttendance(data) {
 
       return convertToOutput({
         success: true,
-        message: `Check-out recorded cleanly at ${timeGMT7Str} ✅`,
+        message: `Check-out recorded at ${timeGMT7Str} ✅`,
       });
     }
 
@@ -363,13 +406,17 @@ function handleAttendance(data) {
 }
 
 /**
- * Automatically unchecks the Bypass checkbox after a given duration
+ * Automatically unchecks the Bypass checkbox after a given duration.
+ *
+ * FIX: previously checked `sheet.getName() !== "USERS"` (all-caps) while
+ * every other handler in this file looks the sheet up as "Users"/"users".
+ * That mismatch meant this trigger never fired on a normally-named tab.
+ * Now it checks against the same USERS_SHEET_NAMES list used elsewhere.
  */
 function onEdit(e) {
   const sheet = e.range.getSheet();
 
-  // Ensure edit happens in the USERS sheet
-  if (sheet.getName() !== "USERS") return;
+  if (USERS_SHEET_NAMES.indexOf(sheet.getName()) === -1) return;
 
   const col = e.range.getColumn();
   const row = e.range.getRow();
@@ -391,27 +438,36 @@ function onEdit(e) {
         .after(durationMs)
         .create();
 
-      // Store cell coordinate in ScriptProperties so trigger knows which cell to uncheck
+      // Store cell coordinate + sheet name in ScriptProperties so the
+      // trigger knows which cell (on which tab) to uncheck.
       PropertiesService.getScriptProperties().setProperty("RESET_ROW", row);
       PropertiesService.getScriptProperties().setProperty(
         "RESET_COL",
         bypassColIndex,
+      );
+      PropertiesService.getScriptProperties().setProperty(
+        "RESET_SHEET",
+        sheet.getName(),
       );
     }
   }
 }
 
 /**
- * Triggered function that clears the checkbox
+ * Triggered function that clears the bypass checkbox.
  */
 function autoResetBypass() {
   const props = PropertiesService.getScriptProperties();
   const row = props.getProperty("RESET_ROW");
   const col = props.getProperty("RESET_COL");
+  const sheetName = props.getProperty("RESET_SHEET");
 
-  if (row && col) {
-    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("USERS");
-    sheet.getRange(parseInt(row), parseInt(col)).setValue(false);
+  if (row && col && sheetName) {
+    const sheet =
+      SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
+    if (sheet) {
+      sheet.getRange(parseInt(row, 10), parseInt(col, 10)).setValue(false);
+    }
   }
 
   // Clean up all existing autoResetBypass triggers

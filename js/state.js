@@ -1,3 +1,5 @@
+/** @format */
+
 const state = {
   user: null,
   tasks: [],

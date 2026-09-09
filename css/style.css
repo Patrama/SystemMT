@@ -505,10 +505,6 @@ input[type="file"]::-webkit-file-upload-button {
   margin-top: 3px;
 }
 
-.section-header .page-copy {
-  margin-top: 4px;
-}
-
 .empty-state {
   margin-top: 12px;
 }

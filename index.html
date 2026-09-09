@@ -15,6 +15,10 @@
       name="description"
       content="MT Portal - Enterprise Portal for managing tasks, absences, and user information."
     />
+
+    <!-- SweetAlert2 (fixed: previous URL pointed at jsdelivr's homepage, not the library) -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
     <!-- Inline theme bootstrap: applies persisted/system theme before first paint to avoid FOUC -->
     <script>
       (function () {
@@ -48,16 +52,21 @@
   <body>
     <!-- Target injection window frame for runtime script modules -->
     <main id="app-viewport" class="app-shell">
-      <div class="loading-state">Initial System Handshake Routing...</div>
+      <div class="loading-state">Loading...</div>
     </main>
 
     <!-- Execution Sequence Script Stack -->
+    <!-- alert-replacer depends on Swal (loaded above) and must run before -->
+    <!-- any module below calls alert()/confirm()/prompt(). utils.js must -->
+    <!-- load before auth.js/tasks.js/absence.js since they call its helpers. -->
+    <script src="js/alert-replacer.js" defer></script>
     <script src="js/config.js" defer></script>
     <script src="js/state.js" defer></script>
-    <script src="js/user.app.js" defer></script>
+    <script src="js/utils.js" defer></script>
+    <script src="js/user.js" defer></script>
     <script src="js/auth.js" defer></script>
-    <script src="js/tasks.app.js" defer></script>
-    <script src="js/absence.app.js" defer></script>
+    <script src="js/tasks.js" defer></script>
+    <script src="js/absence.js" defer></script>
     <script src="js/main.js" defer></script>
   </body>
 </html>

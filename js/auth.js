@@ -77,7 +77,9 @@ function saveSession(userData, token) {
 }
 
 /**
- * 🔄 Periodic session status validator
+ * 🔄 Periodic session status validator.
+ * Paused while the tab is hidden to avoid burning battery/data in the
+ * background on mobile — resumes (and fires an immediate check) on return.
  */
 async function verifySessionActive() {
   if (document.hidden || !navigator.onLine || !state.user || !state.user.id)
@@ -97,19 +99,31 @@ async function verifySessionActive() {
 
     if (!result.isLoggedIn) {
       localStorage.removeItem("enterprise_session");
-      window.location.reload();
       alert("Your session has been terminated by an administrator.");
+      window.location.reload();
     }
   } catch (err) {
     console.warn("Session check heartbeat missed:", err);
   }
 }
 
-// Check every 10 seconds while the app is active
-setInterval(verifySessionActive, 10000);
+let sessionHeartbeatId = setInterval(verifySessionActive, 10000);
+
+// Pause polling while tab is hidden; do an immediate check on return so a
+// termination that happened while backgrounded is caught right away.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    clearInterval(sessionHeartbeatId);
+  } else {
+    verifySessionActive();
+    sessionHeartbeatId = setInterval(verifySessionActive, 10000);
+  }
+});
 
 /**
  * 🚪 Handles explicit user logout.
+ * Notifies the backend so the server-side login flag is actually cleared
+ * (previously this endpoint didn't exist, so the flag stuck at TRUE forever).
  */
 async function logout() {
   const config = window.APP_CONFIG;
