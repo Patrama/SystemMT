@@ -172,7 +172,11 @@ async function submitAttendance(type, coords = null) {
 
     if (response.ok && result.success) {
       alert(
-        `[Check-${type.toUpperCase()}] ✅ ${state.user.name.toUpperCase()}\n${formattedTime}\n${formattedDate}.`,
+        `<span style="color: #eee; font-size: 1.05em;">
+        <strong style="color: #fd0; font-size: 1.05em; font-weight: bold; letter-spacing: 1px;">CHECK-${type.toUpperCase()} ✅</strong><br>
+        <strong style="color: #fff; letter-spacing: 1px;">${state.user.name.toUpperCase()}</strong> recorded at<br>
+        <b style="color: #3498db; letter-spacing: 1px;">${formattedTime}</b> on ${formattedDate}.
+        </span>`,
       );
       if (statusText) {
         statusText.innerText = "✅ Attendance recorded.";
