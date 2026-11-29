@@ -14,3 +14,5 @@ dist
 !.env.example
 *.zip
 *.rar
+# Local Netlify folder
+.netlify
