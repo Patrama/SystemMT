@@ -133,9 +133,14 @@ export default defineConfig(() => ({
     port: 8081,
     strictPort: true,
   },
-  resolve: { tsconfigPaths: true },
+  resolve: {
+    tsconfigPaths: true,
+    alias: {
+      tslib: "tslib/tslib.es6.js",
+    },
+  },
   ssr: {
-    noExternal: ["tslib"],
+    noExternal: ["tslib", /^@radix-ui\//],
   },
   plugins: [
     pgliteBootstrapPlugin(),
