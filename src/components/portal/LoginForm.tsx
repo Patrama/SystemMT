@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { portalPaths, usePortalNav } from "@/lib/portal/nav";
 import { portalConfig } from "@/config/portal";
 import { Button } from "@/components/ui/button";
 import { FieldLabel, TextInput } from "@/components/ui/field";
@@ -8,7 +8,7 @@ import { usePortalStore } from "@/lib/portal/store";
 
 export function LoginForm() {
   const login = usePortalStore((state) => state.login);
-  const navigate = useNavigate();
+  const { go } = usePortalNav();
   const [userId, setUserId] = useState("");
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
@@ -30,7 +30,7 @@ export function LoginForm() {
         setError(message);
         return;
       }
-      await navigate({ to: "/tasks" });
+      go(portalPaths.tasks);
     } catch {
       setError(portalConfig.copy.gatewayLink);
     } finally {

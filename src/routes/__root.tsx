@@ -5,6 +5,7 @@ import { NoticeDialog } from "@/components/portal/NoticeDialog";
 import { PortalRuntime } from "@/components/portal/PortalRuntime";
 import { portalConfig } from "@/config/portal";
 import { themeBootScript } from "@/lib/portal/theme";
+import { TanstackPortalNav } from "@/lib/portal/nav";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -45,9 +46,11 @@ function RootComponent() {
       <body className="bg-bg font-sans text-fg antialiased" suppressHydrationWarning>
         <PreviewHostBridge />
         <AuthProvider>
-          <PortalRuntime />
-          <Outlet />
-          <NoticeDialog />
+          <TanstackPortalNav>
+            <PortalRuntime />
+            <Outlet />
+            <NoticeDialog />
+          </TanstackPortalNav>
         </AuthProvider>
         <Scripts />
       </body>

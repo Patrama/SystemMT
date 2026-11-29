@@ -7,6 +7,10 @@ export const portalConfig = {
   greeting: "Hallo",
   defaultTheme: "light" as const,
   enableLogout: true,
+  /** GitHub Pages project site: https://github.com/Patrama/SystemMT */
+  pages: {
+    repoBase: "/SystemMT/",
+  },
   themeColor: {
     light: "#eef1f6",
     dark: "#0b1020",

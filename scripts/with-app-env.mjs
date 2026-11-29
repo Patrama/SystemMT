@@ -18,10 +18,7 @@
  *
  * Vite picks the values up because `loadEnv` prefix-matches entries already in
  * `process.env`, which is why the merge has to happen before Vite starts.
- *
- * @format
  */
-
 import { spawn } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { constants as osConstants } from "node:os";
@@ -44,8 +41,7 @@ export function parseAppEnv(text) {
   } catch {
     return {};
   }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
-    return {};
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return {};
   const env = {};
   for (const [key, value] of Object.entries(parsed)) {
     if (!key.startsWith(VITE_PREFIX)) continue;
@@ -115,20 +111,13 @@ function main(argv) {
     process.exit(2);
   }
   const env = mergeAppEnv(readAppEnv(projectRoot()), process.env);
-  const child = spawn(command, args, {
-    stdio: "inherit",
-    env,
-    shell: process.platform === "win32",
-  });
+  const child = spawn(command, args, { stdio: "inherit", env });
   // The dev server is long-running and is stopped by signalling this wrapper.
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     process.on(signal, () => child.kill(signal));
   }
   child.on("error", (err) => {
-    console.error(
-      `[with-app-env] failed to run ${command}:`,
-      err?.message || err,
-    );
+    console.error(`[with-app-env] failed to run ${command}:`, err?.message || err);
     process.exit(127);
   });
   child.on("exit", (code, signal) => {

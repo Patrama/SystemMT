@@ -1,4 +1,4 @@
-import { portalConfig, type ThemeChoice } from "@/config/portal";
+import { portalConfig, type ThemeChoice } from "../../config/portal";
 
 export function resolveTheme(choice: ThemeChoice): "light" | "dark" {
   if (choice !== "auto") return choice;
