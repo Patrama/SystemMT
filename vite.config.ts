@@ -134,6 +134,9 @@ export default defineConfig(() => ({
     strictPort: true,
   },
   resolve: { tsconfigPaths: true },
+  ssr: {
+    noExternal: ["tslib"],
+  },
   plugins: [
     pgliteBootstrapPlugin(),
     authPopupPlugin(),
