@@ -1,18 +1,6 @@
-node_modules
-.vercel
-.tanstack
-.grok
-screenshots
-artifacts
-attachments
-*.log
-.DS_Store
-dist
-.output
-.env
-.env.*
-!.env.example
+Google.js
+# CocoIndex Code (ccc)
+/.cocoindex_code/
+/.apps-scripts/
 *.zip
-*.rar
-# Local Netlify folder
-.netlify
+*.txt

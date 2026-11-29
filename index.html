@@ -1,0 +1,72 @@
+<!-- @format -->
+
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f3f4f6" />
+    <title>System-MT</title>
+    <meta
+      name="description"
+      content="MT Portal - Enterprise Portal for managing tasks, absences, and user information."
+    />
+
+    <!-- SweetAlert2 (fixed: previous URL pointed at jsdelivr's homepage, not the library) -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+    <!-- Inline theme bootstrap: applies persisted/system theme before first paint to avoid FOUC -->
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem("app_theme") || "auto";
+          var dark =
+            stored === "dark" ||
+            (stored === "auto" &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.setAttribute(
+            "data-theme",
+            dark ? "dark" : "light",
+          );
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", dark ? "#0b1020" : "#f3f4f6");
+        } catch (e) {
+          /* localStorage unavailable: keep default light theme */
+        }
+      })();
+    </script>
+    <!-- Inline SVG favicon: avoids the /favicon.ico round-trip -->
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='8'%20fill='%231d4ed8'/%3E%3Ctext%20x='16'%20y='23'%20font-size='18'%20text-anchor='middle'%20fill='white'%3E%E2%8F%B3%3C/text%3E%3C/svg%3E"
+    />
+    <!-- Warm the connection to the API gateway for the first request -->
+    <link rel="preconnect" href="https://mts-phi.vercel.app" crossorigin />
+    <link rel="dns-prefetch" href="https://mts-phi.vercel.app" />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <!-- Target injection window frame for runtime script modules -->
+    <main id="app-viewport" class="app-shell">
+      <div class="loading-state">Loading...</div>
+    </main>
+
+    <!-- Execution Sequence Script Stack -->
+    <!-- alert-replacer depends on Swal (loaded above) and must run before -->
+    <!-- any module below calls alert()/confirm()/prompt(). utils.js must -->
+    <!-- load before auth.js/tasks.js/absence.js since they call its helpers. -->
+    <script src="js/alert-replacer.js" defer></script>
+    <script src="js/config.js" defer></script>
+    <script src="js/state.js" defer></script>
+    <script src="js/utils.js" defer></script>
+    <script src="js/user.js" defer></script>
+    <script src="js/auth.js" defer></script>
+    <script src="js/tasks.js" defer></script>
+    <script src="js/absence.js" defer></script>
+    <script src="js/main.js" defer></script>
+  </body>
+</html>
